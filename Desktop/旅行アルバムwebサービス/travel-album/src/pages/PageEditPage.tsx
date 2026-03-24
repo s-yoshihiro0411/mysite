@@ -9,15 +9,24 @@ import Canvas from '../components/canvas/Canvas';
 
 const AUTOSAVE_INTERVAL = 3000;
 
+const BackIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+    stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <path d="M10 3.5L5.5 8l4.5 4.5" />
+  </svg>
+);
+
 export default function PageEditPage() {
   const { albumId, pageId } = useParams<{ albumId: string; pageId: string }>();
   const navigate = useNavigate();
+
   const [albumTitle, setAlbumTitle] = useState('');
   const [page, setPage] = useState<Page | null>(null);
   const [components, setComponents] = useState<CanvasComponent[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
+
   const pendingRef = useRef<CanvasComponent[]>([]);
   const dirtyRef = useRef(false);
 
@@ -72,9 +81,7 @@ export default function PageEditPage() {
     if (!def) return;
     const maxZ = components.length > 0 ? Math.max(...components.map(c => c.zIndex)) + 1 : 1;
     const comp: CanvasComponent = {
-      id: nanoid(),
-      pageId,
-      type,
+      id: nanoid(), pageId, type,
       x: 20 + (components.length % 5) * 10,
       y: 20 + (components.length % 5) * 10,
       width: def.defaultWidth,
@@ -99,145 +106,194 @@ export default function PageEditPage() {
     navigate(`/album/${albumId}`);
   };
 
+  const inputCls =
+    'w-full bg-film-600 border border-film-500 text-paper-100 ' +
+    'px-2 py-1.5 text-xs focus:outline-none focus:border-gold transition-colors rounded-none';
+
   return (
-    <div className="h-screen flex flex-col bg-gray-100">
-      {/* Header */}
-      <header className="bg-white shadow-sm flex-shrink-0 z-10">
+    <div className="h-screen flex flex-col bg-film-800">
+
+      {/* ── Header ── */}
+      <header className="bg-film-900 border-b border-film-600 flex-shrink-0 z-10">
         <div className="px-4 py-3 flex items-center justify-between">
+
           <div className="flex items-center gap-3">
-            <button onClick={handleSaveAndExit} className="text-gray-500 hover:text-gray-700 px-2 py-1 rounded hover:bg-gray-100">
-              ← 戻る
-            </button>
-            <div>
-              <h1 className="font-bold text-gray-800 text-sm">{albumTitle}</h1>
-              <p className="text-xs text-gray-400">{page?.name} を編集中</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            {lastSaved && !saving && (
-              <span className="text-xs text-gray-400">
-                自動保存済み {lastSaved.toLocaleTimeString()}
-              </span>
-            )}
-            {saving && <span className="text-xs text-amber-500">保存中...</span>}
             <button
               onClick={handleSaveAndExit}
-              className="px-4 py-1.5 bg-amber-500 text-white rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors"
+              className="text-film-200 hover:text-paper-100 transition-colors flex items-center gap-1 p-1"
             >
-              保存して閉じる
+              <BackIcon />
+            </button>
+            <div className="w-px h-7 bg-film-600" />
+            <div>
+              <div className="font-serif text-paper-100 text-sm leading-tight">{albumTitle}</div>
+              <div className="font-elite text-film-200 text-[9px] tracking-widest">
+                {page?.name} — EDITING
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            {saving && (
+              <span className="font-elite text-gold text-[9px] tracking-widest animate-pulse">
+                SAVING...
+              </span>
+            )}
+            {lastSaved && !saving && (
+              <span className="font-elite text-film-300 text-[9px] tracking-widest">
+                SAVED {lastSaved.toLocaleTimeString()}
+              </span>
+            )}
+            <button
+              onClick={handleSaveAndExit}
+              className="font-elite text-[9px] tracking-widest font-bold bg-gold hover:bg-gold-light text-film-900 px-5 py-2 transition-colors"
+            >
+              SAVE & CLOSE
             </button>
           </div>
         </div>
       </header>
 
-      {/* Editor area */}
+      {/* ── Editor area ── */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Component panel */}
+
+        {/* Left: Component panel */}
         <ComponentPanel onAdd={handleAdd} />
 
-        {/* Canvas area */}
+        {/* Center: Canvas */}
         <div
-          className="flex-1 overflow-auto p-6"
-          style={{ background: '#e5e7eb' }}
+          className="flex-1 overflow-auto p-8"
+          style={{ background: '#1a1714' }}
           onClick={() => setSelectedId(null)}
         >
-          <div className="shadow-2xl rounded-lg overflow-hidden" style={{ minWidth: 800, minHeight: 700, background: 'white' }}
-            onClick={e => e.stopPropagation()}>
-            <Canvas
-              components={components}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onUpdate={handleUpdate}
-              onDelete={handleDelete}
-            />
+          {/* Subtle grid dots */}
+          <div
+            className="min-h-full flex items-start justify-center"
+            style={{
+              backgroundImage: 'radial-gradient(circle, #3a3228 1px, transparent 1px)',
+              backgroundSize: '24px 24px',
+            }}
+          >
+            <div
+              className="film-canvas rounded-none overflow-hidden flex-shrink-0"
+              style={{ width: 840, minHeight: 720 }}
+              onClick={e => e.stopPropagation()}
+            >
+              <Canvas
+                components={components}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onUpdate={handleUpdate}
+                onDelete={handleDelete}
+              />
+            </div>
           </div>
         </div>
 
-        {/* Properties panel */}
+        {/* Right: Properties panel */}
         {selectedId && (() => {
           const comp = components.find(c => c.id === selectedId);
           if (!comp) return null;
           return (
-            <div className="w-56 bg-white border-l border-gray-200 p-3 overflow-y-auto flex-shrink-0">
-              <h3 className="font-bold text-gray-700 text-sm mb-3">プロパティ</h3>
-              <div className="space-y-2 text-xs text-gray-600">
-                <div>
-                  <label className="block text-gray-500 mb-0.5">X位置</label>
-                  <input type="number" value={Math.round(comp.x)}
-                    onChange={e => handleUpdate({ ...comp, x: Number(e.target.value) })}
-                    className="w-full border border-gray-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-300" />
-                </div>
-                <div>
-                  <label className="block text-gray-500 mb-0.5">Y位置</label>
-                  <input type="number" value={Math.round(comp.y)}
-                    onChange={e => handleUpdate({ ...comp, y: Number(e.target.value) })}
-                    className="w-full border border-gray-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-300" />
-                </div>
-                <div>
-                  <label className="block text-gray-500 mb-0.5">幅</label>
-                  <input type="number" value={Math.round(comp.width)}
-                    onChange={e => handleUpdate({ ...comp, width: Number(e.target.value) })}
-                    className="w-full border border-gray-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-300" />
-                </div>
-                <div>
-                  <label className="block text-gray-500 mb-0.5">高さ</label>
-                  <input type="number" value={Math.round(comp.height)}
-                    onChange={e => handleUpdate({ ...comp, height: Number(e.target.value) })}
-                    className="w-full border border-gray-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-300" />
-                </div>
+            <div className="w-52 bg-film-900 border-l border-film-600 p-4 overflow-y-auto flex-shrink-0">
+              <div className="font-elite text-gold text-[9px] tracking-widest mb-4 border-b border-film-600 pb-2">
+                PROPERTIES
+              </div>
+              <div className="space-y-3">
 
-                {/* Type-specific extra props */}
-                {(comp.type === 'title') && (() => {
+                {/* Position & Size */}
+                {[
+                  { label: 'X', key: 'x', val: comp.x },
+                  { label: 'Y', key: 'y', val: comp.y },
+                  { label: 'W', key: 'width', val: comp.width },
+                  { label: 'H', key: 'height', val: comp.height },
+                ].map(({ label, key, val }) => (
+                  <div key={key}>
+                    <label className="block font-elite text-film-100 text-[9px] tracking-widest mb-1">
+                      {label}
+                    </label>
+                    <input
+                      type="number"
+                      value={Math.round(val)}
+                      onChange={e => handleUpdate({ ...comp, [key]: Number(e.target.value) })}
+                      className={inputCls}
+                    />
+                  </div>
+                ))}
+
+                {/* Title-specific */}
+                {comp.type === 'title' && (() => {
                   const d = comp.data as any;
                   return (
                     <>
-                      <div>
-                        <label className="block text-gray-500 mb-0.5">フォントサイズ</label>
+                      <div className="border-t border-film-600 pt-3 mt-3">
+                        <label className="block font-elite text-film-100 text-[9px] tracking-widest mb-1">
+                          FONT SIZE
+                        </label>
                         <input type="number" value={d.fontSize}
                           onChange={e => handleUpdate({ ...comp, data: { ...d, fontSize: Number(e.target.value) } })}
-                          className="w-full border border-gray-200 rounded px-2 py-1 focus:outline-none" />
+                          className={inputCls} />
                       </div>
                       <div>
-                        <label className="block text-gray-500 mb-0.5">色</label>
+                        <label className="block font-elite text-film-100 text-[9px] tracking-widest mb-1">
+                          COLOR
+                        </label>
                         <input type="color" value={d.color}
                           onChange={e => handleUpdate({ ...comp, data: { ...d, color: e.target.value } })}
-                          className="w-full h-8 rounded cursor-pointer" />
+                          className="w-full h-8 rounded cursor-pointer bg-film-600 border border-film-500" />
                       </div>
-                      <div className="flex gap-1">
-                        {(['left', 'center', 'right'] as const).map(a => (
-                          <button key={a} onClick={() => handleUpdate({ ...comp, data: { ...d, align: a } })}
-                            className={`flex-1 py-1 rounded border text-xs ${d.align === a ? 'border-amber-400 bg-amber-50' : 'border-gray-200'}`}>
-                            {a === 'left' ? '左' : a === 'center' ? '中' : '右'}
-                          </button>
-                        ))}
+                      <div>
+                        <label className="block font-elite text-film-100 text-[9px] tracking-widest mb-1">
+                          ALIGN
+                        </label>
+                        <div className="flex gap-1">
+                          {(['left', 'center', 'right'] as const).map(a => (
+                            <button key={a} onClick={() => handleUpdate({ ...comp, data: { ...d, align: a } })}
+                              className={`flex-1 py-1.5 font-elite text-[8px] tracking-widest transition-colors border ${
+                                d.align === a
+                                  ? 'border-gold text-gold bg-film-600'
+                                  : 'border-film-500 text-film-200 hover:border-film-300'
+                              }`}>
+                              {a === 'left' ? 'L' : a === 'center' ? 'C' : 'R'}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                       <label className="flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" checked={d.bold} onChange={e => handleUpdate({ ...comp, data: { ...d, bold: e.target.checked } })} />
-                        <span>太字</span>
+                        <input type="checkbox" checked={d.bold}
+                          onChange={e => handleUpdate({ ...comp, data: { ...d, bold: e.target.checked } })}
+                          className="accent-gold" />
+                        <span className="font-elite text-film-100 text-[9px] tracking-widest">BOLD</span>
                       </label>
                     </>
                   );
                 })()}
 
-                {(comp.type === 'text') && (() => {
+                {/* Text-specific */}
+                {comp.type === 'text' && (() => {
                   const d = comp.data as any;
                   return (
                     <>
-                      <div>
-                        <label className="block text-gray-500 mb-0.5">フォントサイズ</label>
+                      <div className="border-t border-film-600 pt-3 mt-3">
+                        <label className="block font-elite text-film-100 text-[9px] tracking-widest mb-1">
+                          FONT SIZE
+                        </label>
                         <input type="number" value={d.fontSize}
                           onChange={e => handleUpdate({ ...comp, data: { ...d, fontSize: Number(e.target.value) } })}
-                          className="w-full border border-gray-200 rounded px-2 py-1 focus:outline-none" />
+                          className={inputCls} />
                       </div>
                       <div>
-                        <label className="block text-gray-500 mb-0.5">色</label>
+                        <label className="block font-elite text-film-100 text-[9px] tracking-widest mb-1">
+                          COLOR
+                        </label>
                         <input type="color" value={d.color}
                           onChange={e => handleUpdate({ ...comp, data: { ...d, color: e.target.value } })}
-                          className="w-full h-8 rounded cursor-pointer" />
+                          className="w-full h-8 rounded cursor-pointer bg-film-600 border border-film-500" />
                       </div>
                     </>
                   );
                 })()}
+
               </div>
             </div>
           );

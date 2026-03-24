@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Sans+JP:wght@300;400;500;700&family=Special+Elite&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -8,32 +8,76 @@
   box-sizing: border-box;
 }
 
+:root {
+  color-scheme: dark;
+}
+
 body {
   margin: 0;
   font-family: 'Noto Sans JP', sans-serif;
-  background-color: #f8f7f4;
-  color: #333;
+  background-color: #1a1714;
+  color: #ede5d4;
+  min-height: 100vh;
+}
+
+/* ── Film grain overlay ────────────────────────────── */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.038;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
 }
 
 #root {
   min-height: 100vh;
 }
 
-.page-flip-enter {
-  opacity: 0;
-  transform: translateX(100%);
+/* ── Custom scrollbar ──────────────────────────────── */
+::-webkit-scrollbar        { width: 5px; height: 5px; }
+::-webkit-scrollbar-track  { background: #1a1714; }
+::-webkit-scrollbar-thumb  { background: #4a4238; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #d4a030; }
+
+/* ── Page transitions ──────────────────────────────── */
+.page-flip-enter          { opacity: 0; transform: translateX(60px); }
+.page-flip-enter-active   { opacity: 1; transform: translateX(0); transition: all 380ms cubic-bezier(.23,1,.32,1); }
+.page-flip-exit           { opacity: 1; transform: translateX(0); }
+.page-flip-exit-active    { opacity: 0; transform: translateX(-60px); transition: all 380ms cubic-bezier(.23,1,.32,1); }
+
+/* ── Film canvas (white editing surface) ──────────── */
+.film-canvas {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.08), 0 20px 60px rgba(0,0,0,0.6);
 }
-.page-flip-enter-active {
-  opacity: 1;
-  transform: translateX(0);
-  transition: all 400ms ease;
+
+/* ── Polaroid card ─────────────────────────────────── */
+.polaroid {
+  background: #f5ede0;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.55), 0 2px 6px rgba(0,0,0,0.35);
+  transition: transform 0.35s cubic-bezier(.23,1.56,.32,1), box-shadow 0.35s ease;
 }
-.page-flip-exit {
-  opacity: 1;
-  transform: translateX(0);
+.polaroid:hover {
+  box-shadow: 0 22px 48px rgba(0,0,0,0.75), 0 8px 18px rgba(0,0,0,0.45);
 }
-.page-flip-exit-active {
-  opacity: 0;
-  transform: translateX(-100%);
-  transition: all 400ms ease;
+
+/* ── Sepia image filter for album photos ───────────── */
+.photo-film {
+  filter: sepia(18%) contrast(1.06) brightness(0.93) saturate(0.92);
+}
+
+/* ── Gold gradient text ────────────────────────────── */
+.text-gradient-gold {
+  background: linear-gradient(135deg, #e8c060 0%, #d4a030 50%, #a07820 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ── Date input dark mode ──────────────────────────── */
+input[type="date"] {
+  color-scheme: dark;
 }
