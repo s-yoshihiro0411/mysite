@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useReducer } from 'react';
+import { useState, useEffect, useRef, useCallback, useReducer, useLayoutEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Undo2, Redo2, BringToFront, SendToBack, Copy, Trash2,
@@ -6,10 +6,6 @@ import {
   DollarSign, Sun, Star, Minus, MapPin, Layers,
   Bold, Italic, Underline, Sticker,
 } from 'lucide-react';
-import {
-  DndContext, useDraggable, type DragEndEvent, PointerSensor, useSensor, useSensors,
-} from '@dnd-kit/core';
-import { CSS } from '@dnd-kit/utilities';
 import type {
   Album, Page, CanvasComponent, ComponentType,
   PhotoData, TitleData, TextData, WeatherData, RatingData, DividerData,
@@ -236,26 +232,71 @@ function ComponentRenderer({ comp }: { comp: CanvasComponent }) {
   return <div style={{ ...base, background: '#EDE8E0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#7A7065' }}>{comp.type}</div>;
 }
 
-// ─── Draggable Comp ───────────────────────────────────────────────────────
-function DraggableComp({ comp, selected, onSelect }: {
+// ─── Draggable Comp (Pointer Events) ────────────────────────────────────
+function DraggableComp({ comp, selected, onSelect, onDragEnd }: {
   comp: CanvasComponent; selected: boolean; onSelect: () => void;
+  onDragEnd: (id: string, x: number, y: number) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: comp.id });
-  const dragTransform = CSS.Translate.toString(transform);
+  const nodeRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ sx: number; sy: number; cx: number; cy: number; active: boolean } | null>(null);
+
+  // After every React re-render, re-apply drag offset if dragging
+  useLayoutEffect(() => {
+    if (drag.current?.active && nodeRef.current) {
+      // nothing to reapply – position is kept via left/top style during drag
+    }
+  });
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    onSelect();
+    drag.current = { sx: e.clientX, sy: e.clientY, cx: comp.x, cy: comp.y, active: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || !nodeRef.current) return;
+    const dx = e.clientX - drag.current.sx;
+    const dy = e.clientY - drag.current.sy;
+    if (!drag.current.active && Math.abs(dx) + Math.abs(dy) < 4) return;
+    drag.current.active = true;
+    // Direct DOM mutation — no React re-render during drag
+    nodeRef.current.style.transform = `translate(${dx}px, ${dy}px) rotate(${comp.rotation ?? 0}deg)`;
+    nodeRef.current.style.zIndex = String(comp.zIndex + 100);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    const { sx, sy, cx, cy, active } = drag.current;
+    const dx = e.clientX - sx;
+    const dy = e.clientY - sy;
+    drag.current = null;
+    if (nodeRef.current) {
+      nodeRef.current.style.transform = `rotate(${comp.rotation ?? 0}deg)`;
+      nodeRef.current.style.zIndex = String(comp.zIndex);
+    }
+    if (active) {
+      const nx = Math.max(0, Math.min(CANVAS_W - comp.width, Math.round(cx + dx)));
+      const ny = Math.max(0, Math.min(CANVAS_H - comp.height, Math.round(cy + dy)));
+      onDragEnd(comp.id, nx, ny);
+    }
+  };
 
   return (
     <div
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
+      ref={nodeRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
       onClick={e => { e.stopPropagation(); onSelect(); }}
       style={{
         position: 'absolute',
         left: comp.x, top: comp.y, width: comp.width, height: comp.height,
-        transform: `${dragTransform} rotate(${comp.rotation ?? 0}deg)`,
+        transform: `rotate(${comp.rotation ?? 0}deg)`,
         zIndex: comp.zIndex,
         outline: selected ? '2px solid #B5651D' : 'none',
-        outlineOffset: 1, cursor: 'move', userSelect: 'none',
+        outlineOffset: 1, cursor: 'move', userSelect: 'none', touchAction: 'none',
       }}
     >
       <ComponentRenderer comp={comp} />
@@ -534,20 +575,23 @@ export default function PageEditPage() {
 
   const [history, dispatch] = useReducer(historyReducer, { past: [], present: [], future: [] });
   const components = history.present;
-
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const componentsRef = useRef(components);
+  componentsRef.current = components;
 
   useEffect(() => {
     if (!albumId) return;
-    getAlbum(albumId).then(a => { if (a) setAlbum(a); });
+    let mounted = true;
+    getAlbum(albumId).then(a => { if (mounted && a) setAlbum(a); });
     getPagesByAlbum(albumId).then(async ps => {
-      if (!ps.length) return;
+      if (!mounted || !ps.length) return;
       setPages(ps);
       setActivePageId(ps[0].id);
       const comps = await getComponentsByPage(ps[0].id);
+      if (!mounted) return;
       dispatch({ type: 'SET', payload: comps });
       pageCompsCache.current[ps[0].id] = comps;
     });
+    return () => { mounted = false; };
   }, [albumId]);
 
   const switchPage = useCallback(async (pageId: string) => {
@@ -614,17 +658,9 @@ export default function PageEditPage() {
     addComponentAt(type, CANVAS_W / 2, CANVAS_H / 2);
   }, [addComponentAt]);
 
-  const handleDragEnd = useCallback((e: DragEndEvent) => {
-    const { active, delta } = e;
-    setComponents(components.map(c => {
-      if (c.id !== active.id) return c;
-      return {
-        ...c,
-        x: Math.max(0, Math.min(CANVAS_W - c.width, Math.round(c.x + delta.x))),
-        y: Math.max(0, Math.min(CANVAS_H - c.height, Math.round(c.y + delta.y))),
-      };
-    }));
-  }, [components, setComponents]);
+  const handleComponentDragEnd = useCallback((id: string, x: number, y: number) => {
+    setComponents(componentsRef.current.map(c => c.id === id ? { ...c, x, y } : c));
+  }, [setComponents]);
 
   const selectedComp = components.find(c => c.id === selectedId) ?? null;
   const updateSelected = (updated: CanvasComponent) => setComponents(components.map(c => c.id === updated.id ? updated : c));
@@ -755,7 +791,6 @@ export default function PageEditPage() {
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <LeftPanel onAdd={addComponent} />
 
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           <div style={{ flex: 1, background: '#131110', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 28, overflow: 'auto' }} onClick={() => setSelectedId(null)}>
             <div
               ref={canvasRef}
@@ -772,11 +807,10 @@ export default function PageEditPage() {
             >
               <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: 'radial-gradient(circle, rgba(200,169,126,0.065) 1px, transparent 1px)', backgroundSize: '24px 24px', zIndex: 0 }} />
               {components.map(comp => (
-                <DraggableComp key={comp.id} comp={comp} selected={comp.id === selectedId} onSelect={() => setSelectedId(comp.id)} />
+                <DraggableComp key={comp.id} comp={comp} selected={comp.id === selectedId} onSelect={() => setSelectedId(comp.id)} onDragEnd={handleComponentDragEnd} />
               ))}
             </div>
           </div>
-        </DndContext>
 
         <RightPanel comp={selectedComp} onChange={updateSelected} />
       </div>
