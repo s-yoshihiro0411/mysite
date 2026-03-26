@@ -9,7 +9,7 @@ import {
 import {
   DndContext, useDraggable, type DragEndEvent, PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core';
-import { restrictToParentElement } from '@dnd-kit/modifiers';
+import { CSS } from '@dnd-kit/utilities';
 import type {
   Album, Page, CanvasComponent, ComponentType,
   PhotoData, TitleData, TextData, WeatherData, RatingData, DividerData,
@@ -241,8 +241,7 @@ function DraggableComp({ comp, selected, onSelect }: {
   comp: CanvasComponent; selected: boolean; onSelect: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: comp.id });
-  const tx = transform ? comp.x + transform.x : comp.x;
-  const ty = transform ? comp.y + transform.y : comp.y;
+  const dragTransform = CSS.Translate.toString(transform);
 
   return (
     <div
@@ -252,8 +251,8 @@ function DraggableComp({ comp, selected, onSelect }: {
       onClick={e => { e.stopPropagation(); onSelect(); }}
       style={{
         position: 'absolute',
-        left: tx, top: ty, width: comp.width, height: comp.height,
-        transform: `rotate(${comp.rotation ?? 0}deg)`,
+        left: comp.x, top: comp.y, width: comp.width, height: comp.height,
+        transform: `${dragTransform} rotate(${comp.rotation ?? 0}deg)`,
         zIndex: comp.zIndex,
         outline: selected ? '2px solid #B5651D' : 'none',
         outlineOffset: 1, cursor: 'move', userSelect: 'none',
@@ -328,7 +327,13 @@ function LeftPanel({ onAdd }: { onAdd: (type: ComponentType) => void }) {
               { type: 'text' as ComponentType, label: '本文', style: { fontFamily: "'Noto Serif JP', serif", fontSize: 14, color: '#A89E94' } },
               { type: 'text' as ComponentType, label: 'キャプション', style: { fontFamily: "'Caveat', cursive", fontSize: 13, color: '#7A7065' } },
             ].map((item, i) => (
-              <button key={i} onClick={() => onAdd(item.type)} style={{ width: '100%', background: 'rgba(255,255,255,0.033)', border: '1px solid rgba(200,169,126,0.07)', borderRadius: 4, padding: 12, marginBottom: 5, textAlign: 'left', cursor: 'pointer', transition: 'all 0.15s' }}>
+              <button
+                key={i}
+                draggable
+                onClick={() => onAdd(item.type)}
+                onDragStart={e => { e.dataTransfer.setData('text/plain', item.type); e.dataTransfer.effectAllowed = 'copy'; }}
+                style={{ width: '100%', background: 'rgba(255,255,255,0.033)', border: '1px solid rgba(200,169,126,0.07)', borderRadius: 4, padding: 12, marginBottom: 5, textAlign: 'left', cursor: 'grab', transition: 'all 0.15s' }}
+              >
                 <div style={{ fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#A89E94', marginBottom: 6, fontFamily: "'Lato', sans-serif" }}>{item.label}</div>
                 <div style={item.style}>{item.label}</div>
               </button>
@@ -369,7 +374,15 @@ function PanelCat({ label }: { label: string }) {
 
 function PanelItem({ item, onAdd }: { item: { type: ComponentType; label: string; icon: React.ReactNode }; onAdd: (type: ComponentType) => void }) {
   return (
-    <button onClick={() => onAdd(item.type)} style={{ background: 'rgba(255,255,255,0.033)', border: '1px solid rgba(200,169,126,0.07)', borderRadius: 4, padding: '10px 6px', cursor: 'grab', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, transition: 'all 0.15s', color: '#D4B896', fontSize: 9, letterSpacing: '0.03em', textAlign: 'center', userSelect: 'none', fontFamily: "'Lato', sans-serif" }}>
+    <button
+      draggable
+      onClick={() => onAdd(item.type)}
+      onDragStart={e => {
+        e.dataTransfer.setData('text/plain', item.type);
+        e.dataTransfer.effectAllowed = 'copy';
+      }}
+      style={{ background: 'rgba(255,255,255,0.033)', border: '1px solid rgba(200,169,126,0.07)', borderRadius: 4, padding: '10px 6px', cursor: 'grab', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, transition: 'all 0.15s', color: '#D4B896', fontSize: 9, letterSpacing: '0.03em', textAlign: 'center', userSelect: 'none', fontFamily: "'Lato', sans-serif" }}
+    >
       {item.icon}
       {item.label}
     </button>
@@ -517,6 +530,7 @@ export default function PageEditPage() {
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pageCompsCache = useRef<Record<string, CanvasComponent[]>>({});
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   const [history, dispatch] = useReducer(historyReducer, { past: [], present: [], future: [] });
   const components = history.present;
@@ -581,31 +595,36 @@ export default function PageEditPage() {
     return () => window.removeEventListener('keydown', handler);
   }, [selectedId, components, setComponents]);
 
-  const addComponent = (type: ComponentType) => {
+  const addComponentAt = useCallback((type: ComponentType, cx: number, cy: number) => {
     if (!activePageId) return;
     const { w, h } = defaultSize(type);
+    const x = Math.max(0, Math.min(CANVAS_W - w, Math.floor(cx - w / 2)));
+    const y = Math.max(0, Math.min(CANVAS_H - h, Math.floor(cy - h / 2)));
     const maxZ = components.length ? Math.max(...components.map(c => c.zIndex)) : 0;
     const comp: CanvasComponent = {
       id: nanoid(), pageId: activePageId, type,
-      x: Math.floor((CANVAS_W - w) / 2), y: Math.floor((CANVAS_H - h) / 2),
-      width: w, height: h, rotation: 0, zIndex: maxZ + 1,
+      x, y, width: w, height: h, rotation: 0, zIndex: maxZ + 1,
       data: defaultData(type),
     };
     setComponents([...components, comp]);
     setSelectedId(comp.id);
-  };
+  }, [activePageId, components, setComponents]);
 
-  const handleDragEnd = (e: DragEndEvent) => {
+  const addComponent = useCallback((type: ComponentType) => {
+    addComponentAt(type, CANVAS_W / 2, CANVAS_H / 2);
+  }, [addComponentAt]);
+
+  const handleDragEnd = useCallback((e: DragEndEvent) => {
     const { active, delta } = e;
     setComponents(components.map(c => {
       if (c.id !== active.id) return c;
       return {
         ...c,
-        x: Math.max(0, Math.min(CANVAS_W - c.width, c.x + delta.x)),
-        y: Math.max(0, Math.min(CANVAS_H - c.height, c.y + delta.y)),
+        x: Math.max(0, Math.min(CANVAS_W - c.width, Math.round(c.x + delta.x))),
+        y: Math.max(0, Math.min(CANVAS_H - c.height, Math.round(c.y + delta.y))),
       };
     }));
-  };
+  }, [components, setComponents]);
 
   const selectedComp = components.find(c => c.id === selectedId) ?? null;
   const updateSelected = (updated: CanvasComponent) => setComponents(components.map(c => c.id === updated.id ? updated : c));
@@ -736,9 +755,21 @@ export default function PageEditPage() {
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <LeftPanel onAdd={addComponent} />
 
-        <DndContext sensors={sensors} modifiers={[restrictToParentElement]} onDragEnd={handleDragEnd}>
+        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           <div style={{ flex: 1, background: '#131110', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 28, overflow: 'auto' }} onClick={() => setSelectedId(null)}>
-            <div style={{ width: CANVAS_W, height: CANVAS_H, flexShrink: 0, background: '#FAF7F2', borderRadius: 2, position: 'relative', overflow: 'hidden', boxShadow: '0 8px 48px rgba(0,0,0,0.62)' }}>
+            <div
+              ref={canvasRef}
+              style={{ width: CANVAS_W, height: CANVAS_H, flexShrink: 0, background: '#FAF7F2', borderRadius: 2, position: 'relative', overflow: 'hidden', boxShadow: '0 8px 48px rgba(0,0,0,0.62)' }}
+              onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+              onDrop={e => {
+                e.preventDefault();
+                e.stopPropagation();
+                const type = e.dataTransfer.getData('text/plain') as ComponentType;
+                if (!type) return;
+                const rect = canvasRef.current!.getBoundingClientRect();
+                addComponentAt(type, e.clientX - rect.left, e.clientY - rect.top);
+              }}
+            >
               <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: 'radial-gradient(circle, rgba(200,169,126,0.065) 1px, transparent 1px)', backgroundSize: '24px 24px', zIndex: 0 }} />
               {components.map(comp => (
                 <DraggableComp key={comp.id} comp={comp} selected={comp.id === selectedId} onSelect={() => setSelectedId(comp.id)} />

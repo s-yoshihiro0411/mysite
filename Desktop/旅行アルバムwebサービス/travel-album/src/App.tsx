@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import PageEditPage from './pages/PageEditPage';
 import TemplateSelectPage from './pages/TemplateSelectPage';
 import ViewModePage from './pages/ViewModePage';
+import TemplateEditorPage from './pages/TemplateEditorPage';
 
 function App() {
   return (
@@ -14,6 +15,8 @@ function App() {
           <Route path="/album/:albumId/edit" element={<PageEditPage />} />
           <Route path="/album/:albumId/template" element={<TemplateSelectPage />} />
           <Route path="/album/:albumId/view" element={<ViewModePage />} />
+          {/* Template editor */}
+          <Route path="/editor/template/:templateId" element={<TemplateEditorPage />} />
           {/* Legacy routes */}
           <Route path="/album/:albumId" element={<PageEditPage />} />
         </Routes>

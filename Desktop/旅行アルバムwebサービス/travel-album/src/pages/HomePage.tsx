@@ -193,8 +193,8 @@ function AlbumCard({ album, index, onEdit, onDuplicate, onDelete }: {
       <div
         className="group bg-[#FFFEFB] border border-[#EDE8E0] rounded overflow-hidden cursor-pointer transition-all duration-300 shadow-card hover:-translate-y-1.5 hover:shadow-card-h hover:border-[#D4B896]"
         style={{ transform: `rotate(${tilt}deg)` }}
-        onDoubleClick={onEdit}
-        onContextMenu={e => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}
+        onClick={onEdit}
+        onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY }); }}
       >
         <div className="h-[180px] relative overflow-hidden">
           <div className="w-full h-full transition-transform duration-400 group-hover:scale-[1.04]" style={{ background: coverUrl ? undefined : grad }}>
