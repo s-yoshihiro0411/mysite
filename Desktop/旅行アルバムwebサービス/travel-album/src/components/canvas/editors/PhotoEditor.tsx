@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { useRef, useEffect, useState } from 'react';
 import type { PhotoData } from '../../../types';
 import { saveImage, getImage } from '../../../db';

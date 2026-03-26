@@ -1,36 +1,117 @@
-export type TemplateType = 'free' | 'daily' | 'scroll';
+// ─── Base Template IDs ────────────────────────────────────────────────────
+export type BaseTemplateId =
+  | 'full1' | '2h' | '2v' | '3x' | '4g' | '6g' | 'coll'
+  | 'lr' | 'itin' | 'sched' | 'cost' | 'cover' | 'sum' | 'free';
 
+// ─── Component Types ──────────────────────────────────────────────────────
 export type ComponentType =
-  | 'photo'
-  | 'ticket'
-  | 'title'
-  | 'text'
-  | 'itinerary'
-  | 'location'
-  | 'expense'
-  | 'weather'
-  | 'rating'
-  | 'divider'
-  | 'decoration';
+  | 'photo' | 'ticket' | 'title' | 'text'
+  | 'itinerary' | 'location' | 'expense' | 'weather' | 'rating'
+  | 'divider' | 'decoration';
 
-export interface Album {
-  id: string;
-  title: string;
-  startDate: string;
-  endDate: string;
-  coverImageId?: string;
-  template: TemplateType;
-  createdAt: string;
-  updatedAt: string;
+export type FrameType = 'none' | 'film' | 'polaroid' | 'rounded' | 'circle' | 'shadow' | 'square';
+export type FilterType = 'none' | 'mono' | 'sepia' | 'fade' | 'vintage' | 'vivid';
+export type WeatherCondition = 'sunny' | 'cloudy' | 'rainy' | 'snowy' | 'partly-cloudy';
+
+// ─── Component Data Types ─────────────────────────────────────────────────
+export interface PhotoData {
+  imageId?: string;
+  frame: FrameType;
+  filter: FilterType;
+  opacity: number;
 }
 
-export interface Page {
-  id: string;
-  albumId: string;
-  order: number;
+export interface TicketData {
+  imageId?: string;
+  label?: string;
+  frame: FrameType;
+  filter: FilterType;
+  opacity: number;
+}
+
+export interface TitleData {
+  text: string;
+  font: string;
+  fontSize: number;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  align: 'left' | 'center' | 'right';
+  bgColor: string;
+  opacity: number;
+}
+
+export interface TextData {
+  text: string;
+  font: string;
+  fontSize: number;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  bgColor: string;
+  opacity: number;
+}
+
+export interface ItineraryItem {
+  time: string;
+  place: string;
+  note: string;
+}
+
+export interface ItineraryData {
+  items: ItineraryItem[];
+}
+
+export interface LocationData {
   name: string;
+  address: string;
+  mapUrl: string;
 }
 
+export interface ExpenseItem {
+  label: string;
+  amount: number;
+}
+
+export interface ExpenseData {
+  items: ExpenseItem[];
+  currency: string;
+}
+
+export interface WeatherData {
+  date: string;
+  condition: WeatherCondition;
+  tempHigh: number;
+  tempLow: number;
+  unit: 'C' | 'F';
+}
+
+export interface RatingData {
+  label: string;
+  score: number;
+  maxScore: number;
+}
+
+export interface DividerData {
+  style: 'line' | 'dots' | 'wave';
+  color: string;
+}
+
+export interface DecorationData {
+  decorType: 'sticker' | 'shape' | 'background';
+  value: string;
+  color: string;
+  opacity: number;
+}
+
+export type ComponentData =
+  | PhotoData | TicketData | TitleData | TextData
+  | ItineraryData | LocationData | ExpenseData
+  | WeatherData | RatingData | DividerData | DecorationData;
+
+// ─── Canvas Component ─────────────────────────────────────────────────────
 export interface CanvasComponent {
   id: string;
   pageId: string;
@@ -39,104 +120,48 @@ export interface CanvasComponent {
   y: number;
   width: number;
   height: number;
+  rotation: number;
   zIndex: number;
   data: ComponentData;
 }
 
-// --- Component Data Types ---
-export interface PhotoData {
-  imageId?: string;
-  caption?: string;
-}
-
-export interface TicketData {
-  imageId?: string;
-  label?: string;
-}
-
-export interface TitleData {
-  text: string;
-  fontSize: number;
-  bold: boolean;
-  color: string;
-  align: 'left' | 'center' | 'right';
-}
-
-export interface TextData {
-  text: string;
-  fontSize: number;
-  color: string;
-}
-
-export interface ItineraryRow {
-  date: string;
-  schedule: string;
-}
-
-export interface ItineraryData {
-  title: string;
-  rows: ItineraryRow[];
-}
-
-export interface LocationData {
+// ─── Page ─────────────────────────────────────────────────────────────────
+export interface Page {
+  id: string;
+  albumId: string;
+  order: number;
   name: string;
-  address: string;
-  memo: string;
+  baseTemplateId?: BaseTemplateId;
 }
 
-export interface ExpenseRow {
-  item: string;
-  amount: number;
-  memo: string;
-}
-
-export interface ExpenseData {
+// ─── Album ────────────────────────────────────────────────────────────────
+export interface Album {
+  id: string;
   title: string;
-  rows: ExpenseRow[];
-  currency: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  coverImageId?: string;
+  memo: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
-export type WeatherType = 'sunny' | 'cloudy' | 'rainy' | 'snowy' | 'partly-cloudy';
-
-export interface WeatherData {
-  date: string;
-  weather: WeatherType;
-  temperature?: string;
-  memo?: string;
-}
-
-export interface RatingData {
+// ─── My Template ──────────────────────────────────────────────────────────
+export interface MyTemplate {
+  id: string;
   name: string;
-  rating: number;
-  comment: string;
+  memo: string;
+  baseTemplateId: BaseTemplateId;
+  components: Omit<CanvasComponent, 'pageId'>[];
+  createdAt: number;
+  updatedAt: number;
 }
 
-export interface DividerData {
-  style: 'solid' | 'dashed' | 'wavy';
-  color: string;
-}
-
-export interface DecorationData {
-  icon: string;
-  color: string;
-}
-
-export type ComponentData =
-  | PhotoData
-  | TicketData
-  | TitleData
-  | TextData
-  | ItineraryData
-  | LocationData
-  | ExpenseData
-  | WeatherData
-  | RatingData
-  | DividerData
-  | DecorationData;
-
+// ─── Image ────────────────────────────────────────────────────────────────
 export interface ImageFile {
   id: string;
   name: string;
   data: Blob;
-  uploadedAt: string;
+  uploadedAt: number;
 }

@@ -1,503 +1,478 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Album, TemplateType } from '../types';
-import { getAllAlbums, saveAlbum, deleteAlbum, savePage, saveImage, getImage } from '../db';
+import {
+  Plus, BookOpen, Grid, List, MoreHorizontal, Edit2, Copy, Trash2,
+  Calendar, Image, Film, Pencil,
+} from 'lucide-react';
+import type { Album, MyTemplate } from '../types';
+import {
+  getAllAlbums, saveAlbum, deleteAlbum, duplicateAlbum,
+  getAllTemplates, saveTemplate, deleteTemplate, savePage,
+} from '../db';
 import { nanoid } from '../utils/nanoid';
+import { useToast } from '../components/ui/Toast';
+import { Modal } from '../components/ui/Modal';
+import { ContextMenu, type ContextMenuItem } from '../components/ui/ContextMenu';
+import { DeleteConfirmModal } from '../components/ui/DeleteConfirmModal';
 
-// ── Shared UI ──────────────────────────────────────────────────────────────
+// ─── Cover gradients ───────────────────────────────────────────────────────
+const GRADIENTS = [
+  'linear-gradient(145deg,#8B7355,#3D2B1F)',
+  'linear-gradient(145deg,#5C7A6E,#1F3830)',
+  'linear-gradient(145deg,#9E7B4F,#4E3820)',
+  'linear-gradient(145deg,#6A6058,#2E2A26)',
+  'linear-gradient(145deg,#7B6E5A,#3A2E22)',
+  'linear-gradient(145deg,#6B7B8A,#2A3A4A)',
+];
 
-function SprocketStrip() {
-  return (
-    <div className="h-[18px] bg-film-900 flex items-center gap-[8px] px-3 overflow-hidden">
-      {Array.from({ length: 80 }).map((_, i) => (
-        <div key={i} className="flex-shrink-0 w-[13px] h-[9px] rounded-[2px] bg-film-800" />
-      ))}
-    </div>
-  );
+// ─── Create Album Modal ────────────────────────────────────────────────────
+interface CreateAlbumModalProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (album: Album) => void;
 }
 
-const FilmIcon = () => (
-  <svg width="30" height="22" viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.4">
-    <rect x="1" y="1" width="28" height="20" rx="1" />
-    <rect x="1" y="1" width="5" height="20" fill="currentColor" fillOpacity="0.25" stroke="none" />
-    <rect x="24" y="1" width="5" height="20" fill="currentColor" fillOpacity="0.25" stroke="none" />
-    {[3, 7, 11, 15, 19].map(y => (
-      <g key={y}>
-        <rect x="2"  y={y} width="3" height="1.8" rx="0.4" fill="currentColor" stroke="none" />
-        <rect x="25" y={y} width="3" height="1.8" rx="0.4" fill="currentColor" stroke="none" />
-      </g>
-    ))}
-    <rect x="7" y="4" width="16" height="14" rx="1" strokeWidth="1" />
-  </svg>
-);
-
-// ── Album Card (Polaroid style) ────────────────────────────────────────────
-
-const TILTS = [-2.2, 1.1, -1.0, 2.0, -1.6, 0.8, 0.5, -1.8];
-
-function AlbumCard({
-  album, index, onDelete, onClick,
-}: {
-  album: Album; index: number; onDelete: () => void; onClick: () => void;
-}) {
-  const [coverUrl, setCoverUrl] = useState<string | null>(null);
-  const tilt = TILTS[index % TILTS.length];
-  const cardRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (album.coverImageId) {
-      getImage(album.coverImageId).then(img => {
-        if (img) setCoverUrl(URL.createObjectURL(img.data));
-      });
-    }
-    return () => { if (coverUrl) URL.revokeObjectURL(coverUrl); };
-  }, [album.coverImageId]);
-
-  const templateLabel =
-    album.template === 'free' ? 'FREE' :
-    album.template === 'daily' ? 'DAILY' : 'SCROLL';
-
-  return (
-    <div
-      ref={cardRef}
-      onClick={onClick}
-      style={{
-        transform: `rotate(${tilt}deg)`,
-        transition: 'transform 0.35s cubic-bezier(.23,1.56,.32,1), box-shadow 0.35s ease',
-      }}
-      onMouseEnter={() => {
-        if (cardRef.current) {
-          cardRef.current.style.transform = 'rotate(0deg) scale(1.04)';
-          cardRef.current.style.boxShadow = '0 22px 48px rgba(0,0,0,0.75), 0 8px 18px rgba(0,0,0,0.45)';
-          cardRef.current.style.zIndex = '10';
-        }
-      }}
-      onMouseLeave={() => {
-        if (cardRef.current) {
-          cardRef.current.style.transform = `rotate(${tilt}deg) scale(1)`;
-          cardRef.current.style.boxShadow = '';
-          cardRef.current.style.zIndex = '';
-        }
-      }}
-      className="polaroid cursor-pointer group relative"
-    >
-      {/* ── Photo area ── */}
-      <div className="p-3 pb-1">
-        <div className="relative overflow-hidden bg-paper-300" style={{ paddingTop: '72%' }}>
-          <div className="absolute inset-0">
-            {coverUrl ? (
-              <img
-                src={coverUrl}
-                alt={album.title}
-                className="w-full h-full object-cover photo-film"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center bg-paper-300">
-                <svg width="36" height="36" viewBox="0 0 36 36" fill="none"
-                  className="text-paper-500 opacity-50">
-                  <rect x="2" y="9" width="32" height="23" rx="2.5"
-                    stroke="currentColor" strokeWidth="1.4" />
-                  <circle cx="18" cy="20.5" r="6.5"
-                    stroke="currentColor" strokeWidth="1.4" />
-                  <circle cx="18" cy="20.5" r="3"
-                    stroke="currentColor" strokeWidth="1.4" />
-                  <path d="M13 9V6.5a1.5 1.5 0 011.5-1.5h7A1.5 1.5 0 0123 6.5V9"
-                    stroke="currentColor" strokeWidth="1.4" />
-                  <circle cx="29" cy="14" r="1.5" fill="currentColor" />
-                </svg>
-              </div>
-            )}
-          </div>
-          {/* Subtle grain overlay on photo */}
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='150' height='150' filter='url(%23n)'/%3E%3C/svg%3E")`,
-              opacity: 0.05,
-              mixBlendMode: 'multiply',
-            }}
-          />
-        </div>
-      </div>
-
-      {/* ── Caption area ── */}
-      <div className="px-4 pt-2 pb-5">
-        <div className="font-elite text-[9px] text-copper tracking-[0.28em] mb-1">
-          {templateLabel}
-        </div>
-        <h3 className="font-serif text-film-900 text-xl leading-snug truncate">
-          {album.title}
-        </h3>
-        <p className="font-elite text-film-300 text-[9px] mt-1.5 tracking-[0.18em]">
-          {album.startDate.replace(/-/g, '.')} — {album.endDate.replace(/-/g, '.')}
-        </p>
-      </div>
-
-      {/* ── Delete button ── */}
-      <button
-        onClick={e => { e.stopPropagation(); onDelete(); }}
-        className="absolute top-4 right-4 bg-film-900/75 text-paper-200 w-6 h-6 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-[11px] hover:bg-red-900/80"
-      >
-        ✕
-      </button>
-    </div>
-  );
-}
-
-// ── Create Album Modal ─────────────────────────────────────────────────────
-
-type FormStep = 'info' | 'template';
-
-function CreateAlbumModal({
-  onClose, onCreated,
-}: {
-  onClose: () => void; onCreated: () => void;
-}) {
-  const [step, setStep] = useState<FormStep>('info');
+function CreateAlbumModal({ open, onClose, onCreated }: CreateAlbumModalProps) {
   const [title, setTitle] = useState('');
+  const [destination, setDestination] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [template, setTemplate] = useState<TemplateType>('free');
+  const [memo, setMemo] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [titleError, setTitleError] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setCoverFile(file);
-      setCoverPreview(URL.createObjectURL(file));
+  useEffect(() => {
+    if (!open) {
+      setTitle(''); setDestination(''); setStartDate(''); setEndDate('');
+      setMemo(''); setCoverFile(null); setCoverPreview(null); setTitleError(false);
     }
+  }, [open]);
+
+  const handleFile = (file: File) => {
+    if (file.size > 10 * 1024 * 1024) { alert('画像は10MB以下にしてください'); return; }
+    setCoverFile(file);
+    const reader = new FileReader();
+    reader.onload = e => setCoverPreview(e.target?.result as string);
+    reader.readAsDataURL(file);
   };
 
-  const handleCreate = async () => {
-    if (!title || !startDate || !endDate) return;
-    const albumId = nanoid();
+  const handleSubmit = async () => {
+    if (!title.trim()) { setTitleError(true); return; }
     let coverImageId: string | undefined;
     if (coverFile) {
       coverImageId = nanoid();
-      await saveImage({
-        id: coverImageId, name: coverFile.name, data: coverFile,
-        uploadedAt: new Date().toISOString(),
-      });
+      const { saveImage } = await import('../db');
+      await saveImage({ id: coverImageId, name: coverFile.name, data: coverFile, uploadedAt: Date.now() });
     }
     const album: Album = {
-      id: albumId, title, startDate, endDate, coverImageId, template,
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      id: nanoid(), title: title.trim(),
+      destination: destination.trim() || 'Unknown',
+      startDate, endDate, coverImageId, memo,
+      createdAt: Date.now(), updatedAt: Date.now(),
     };
     await saveAlbum(album);
-    if (template === 'free') {
-      await savePage({ id: nanoid(), albumId, order: 0, name: 'Page 1' });
-    } else if (template === 'daily') {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-      let i = 0;
-      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1), i++) {
-        const dateStr = `${d.getMonth() + 1}/${d.getDate()}`;
-        await savePage({ id: nanoid(), albumId, order: i, name: dateStr });
-      }
-    }
-    onCreated();
+    await savePage({ id: nanoid(), albumId: album.id, order: 0, name: 'Page 1' });
+    onCreated(album);
     onClose();
   };
 
-  const templates = [
-    { value: 'free'   as TemplateType, label: 'FREE STYLE',  sub: 'ページ数・内容を完全に自由に構成' },
-    { value: 'daily'  as TemplateType, label: 'DAY BY DAY',  sub: '旅行日数分のページを自動生成'     },
-    { value: 'scroll' as TemplateType, label: 'SCROLL LOG',  sub: '縦スクロールで続く日記スタイル'   },
-  ];
-
-  const inputCls =
-    'w-full bg-film-600 border border-film-400 text-paper-100 placeholder-film-300 ' +
-    'px-3 py-2.5 focus:outline-none focus:border-gold transition-colors rounded-none text-sm';
+  const inp: React.CSSProperties = {
+    width: '100%', padding: '10px 13px', background: '#FFFEFB',
+    border: '1px solid #EDE8E0', borderRadius: 2,
+    fontFamily: "'Lato', sans-serif", fontSize: 14, color: '#1C1A17', outline: 'none',
+  };
 
   return (
-    <div className="fixed inset-0 bg-film-900/88 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-film-700 border border-film-500 w-full max-w-md shadow-2xl">
+    <Modal open={open} onClose={onClose} title="新しいアルバムを作成" width={600}>
+      <div className="mb-5">
+        <label className="block text-[9px] font-bold tracking-[.2em] text-[#B5651D] uppercase mb-2">カバー画像</label>
+        <div
+          className={`w-full h-[140px] border-[1.5px] border-dashed rounded flex flex-col items-center justify-center cursor-pointer transition-all relative overflow-hidden ${dragging ? 'border-[#B5651D] bg-[rgba(181,101,29,0.04)]' : 'border-[#D4B896] hover:border-[#B5651D]'}`}
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={e => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={e => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
+        >
+          {coverPreview
+            ? <img src={coverPreview} className="absolute inset-0 w-full h-full object-cover" alt="" />
+            : (
+              <div className="flex flex-col items-center gap-2 text-[#A89E94]">
+                <div className="w-9 h-9 rounded-full bg-[#EDE8E0] flex items-center justify-center"><Image size={16} /></div>
+                <span className="text-[13px]">クリックまたはドラッグ&amp;ドロップ</span>
+                <span className="text-[11px]">JPG / PNG / HEIC・最大10MB</span>
+              </div>
+            )}
+          <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+        </div>
+      </div>
 
-        {/* Gold accent line */}
-        <div className="h-[2px] bg-gradient-to-r from-gold via-gold-light to-transparent" />
+      <div className="mb-4">
+        <label className="block text-[9px] font-bold tracking-[.2em] text-[#B5651D] uppercase mb-2">アルバムタイトル *</label>
+        <input
+          style={{ ...inp, borderColor: titleError ? '#C0392B' : '#EDE8E0', fontFamily: "'Playfair Display', serif", fontSize: 15 }}
+          placeholder="旅のタイトルを入力…"
+          value={title}
+          onChange={e => { setTitle(e.target.value); setTitleError(false); }}
+        />
+        {titleError && <p className="text-[11px] text-red-500 mt-1">タイトルは必須です</p>}
+      </div>
 
-        <div className="p-6">
-          <div className="font-elite text-gold text-[10px] tracking-[0.32em] mb-1">
-            {step === 'info' ? 'STEP 01 — INFO' : 'STEP 02 — TEMPLATE'}
+      <div className="flex gap-3 mb-4">
+        <div className="flex-1">
+          <label className="block text-[10px] tracking-[.1em] text-[#7A7065] uppercase mb-1">出発日</label>
+          <input type="date" style={inp} value={startDate} onChange={e => setStartDate(e.target.value)} />
+        </div>
+        <div className="flex-1">
+          <label className="block text-[10px] tracking-[.1em] text-[#7A7065] uppercase mb-1">帰着日</label>
+          <input type="date" style={inp} value={endDate} onChange={e => setEndDate(e.target.value)} />
+        </div>
+      </div>
+
+      <div className="mb-4">
+        <label className="block text-[10px] tracking-[.1em] text-[#7A7065] uppercase mb-1">旅行先</label>
+        <input style={inp} placeholder="Tokyo, Japan" value={destination} onChange={e => setDestination(e.target.value)} />
+      </div>
+
+      <div className="mb-5">
+        <label className="block text-[10px] tracking-[.1em] text-[#7A7065] uppercase mb-1">メモ</label>
+        <textarea
+          style={{ ...inp, height: 64, resize: 'none', fontFamily: "'Noto Serif JP', serif" } as React.CSSProperties}
+          placeholder="旅の概要や一言メモ…"
+          value={memo}
+          onChange={e => setMemo(e.target.value)}
+        />
+      </div>
+
+      <div className="flex justify-end gap-2.5">
+        <button onClick={onClose} className="px-3.5 py-1.5 border border-[rgba(200,169,126,0.28)] rounded text-[12px] text-[#D4B896] hover:border-[#C8A97E] transition-all" style={{ fontFamily: "'Lato', sans-serif" }}>
+          キャンセル
+        </button>
+        <button onClick={handleSubmit} className="inline-flex items-center gap-2 px-4 py-1.5 bg-[#B5651D] rounded text-[12px] font-bold text-white tracking-wider hover:bg-[#C97A2F] hover:-translate-y-px transition-all" style={{ fontFamily: "'Lato', sans-serif" }}>
+          <Plus size={13} />アルバムを作成
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ─── Album Card ────────────────────────────────────────────────────────────
+const TILTS = [-2.2, 1.1, -1.0, 2.0, -1.6, 0.8];
+
+function AlbumCard({ album, index, onEdit, onDuplicate, onDelete }: {
+  album: Album; index: number;
+  onEdit: () => void; onDuplicate: () => void; onDelete: () => void;
+}) {
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
+  const tilt = TILTS[index % TILTS.length];
+
+  useEffect(() => {
+    if (!album.coverImageId) return;
+    let url: string;
+    import('../db').then(({ getImage }) => getImage(album.coverImageId!)).then(img => {
+      if (img) { url = URL.createObjectURL(img.data); setCoverUrl(url); }
+    });
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [album.coverImageId]);
+
+  const menuItems: ContextMenuItem[] = [
+    { label: '開いて編集', icon: <Edit2 size={13} />, onClick: onEdit },
+    { label: '複製', icon: <Copy size={13} />, onClick: onDuplicate },
+    { separator: true },
+    { label: '削除', icon: <Trash2 size={13} />, danger: true, onClick: onDelete },
+  ];
+
+  const grad = GRADIENTS[index % GRADIENTS.length];
+  const fmt = (d: string) => d ? d.replace(/-/g, '.') : '';
+
+  return (
+    <>
+      <div
+        className="group bg-[#FFFEFB] border border-[#EDE8E0] rounded overflow-hidden cursor-pointer transition-all duration-300 shadow-card hover:-translate-y-1.5 hover:shadow-card-h hover:border-[#D4B896]"
+        style={{ transform: `rotate(${tilt}deg)` }}
+        onDoubleClick={onEdit}
+        onContextMenu={e => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}
+      >
+        <div className="h-[180px] relative overflow-hidden">
+          <div className="w-full h-full transition-transform duration-400 group-hover:scale-[1.04]" style={{ background: coverUrl ? undefined : grad }}>
+            {coverUrl && <img src={coverUrl} className="w-full h-full object-cover" alt="" />}
           </div>
-          <h2 className="font-serif text-paper-100 text-[1.6rem] leading-tight mb-5">
-            {step === 'info' ? '新しいアルバム' : 'テンプレートを選択'}
-          </h2>
-
-          {step === 'info' ? (
-            <div className="space-y-4">
-              <div>
-                <label className="block font-elite text-film-100 text-[10px] tracking-widest mb-1.5">
-                  TITLE
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="例：沖縄旅行 2025"
-                  className={inputCls}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-elite text-film-100 text-[10px] tracking-widest mb-1.5">
-                    FROM
-                  </label>
-                  <input type="date" value={startDate}
-                    onChange={e => setStartDate(e.target.value)}
-                    className={inputCls} />
-                </div>
-                <div>
-                  <label className="block font-elite text-film-100 text-[10px] tracking-widest mb-1.5">
-                    TO
-                  </label>
-                  <input type="date" value={endDate}
-                    onChange={e => setEndDate(e.target.value)}
-                    className={inputCls} />
-                </div>
-              </div>
-              <div>
-                <label className="block font-elite text-film-100 text-[10px] tracking-widest mb-1.5">
-                  COVER PHOTO
-                </label>
-                <div
-                  onClick={() => fileRef.current?.click()}
-                  className="border border-dashed border-film-400 p-5 text-center cursor-pointer hover:border-gold transition-colors"
-                >
-                  {coverPreview ? (
-                    <img
-                      src={coverPreview}
-                      alt="preview"
-                      className="h-28 mx-auto object-cover photo-film"
-                    />
-                  ) : (
-                    <div className="text-film-300">
-                      <svg width="28" height="28" viewBox="0 0 28 28" fill="none"
-                        className="mx-auto mb-2 opacity-60" stroke="currentColor" strokeWidth="1.3">
-                        <rect x="1" y="6" width="26" height="19" rx="2" />
-                        <circle cx="14" cy="15" r="4.5" />
-                        <path d="M10 6V4.5A1.5 1.5 0 0111.5 3h5A1.5 1.5 0 0118 4.5V6" />
-                      </svg>
-                      <div className="font-elite text-[10px] tracking-widest">
-                        CLICK TO SELECT
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <input
-                  ref={fileRef} type="file" accept="image/*"
-                  onChange={handleCoverChange} className="hidden"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {templates.map(t => (
-                <div
-                  key={t.value}
-                  onClick={() => setTemplate(t.value)}
-                  className={`border p-4 cursor-pointer transition-all ${
-                    template === t.value
-                      ? 'border-gold bg-film-600'
-                      : 'border-film-400 hover:border-film-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className={`font-elite text-[11px] tracking-widest ${
-                        template === t.value ? 'text-gold' : 'text-paper-200'
-                      }`}>
-                        {t.label}
-                      </div>
-                      <div className="text-film-100 text-xs mt-1">{t.sub}</div>
-                    </div>
-                    {template === t.value && (
-                      <div className="w-2 h-2 rounded-full bg-gold flex-shrink-0" />
-                    )}
-                  </div>
-                </div>
-              ))}
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[rgba(28,26,23,0.55)]" />
+          {album.destination && (
+            <div className="absolute top-2.5 right-2.5 bg-[rgba(28,26,23,0.62)] text-[rgba(212,184,150,0.88)] border border-[rgba(212,184,150,0.18)] text-[9px] tracking-[.13em] px-2 py-[3px] rounded-sm uppercase">
+              {album.destination}
             </div>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="border-t border-film-500 px-6 py-4 flex justify-between items-center">
-          <button
-            onClick={onClose}
-            className="font-elite text-film-200 text-[10px] tracking-widest hover:text-paper-100 transition-colors"
-          >
-            CANCEL
-          </button>
-          <div className="flex gap-3 items-center">
-            {step === 'template' && (
-              <button
-                onClick={() => setStep('info')}
-                className="font-elite text-[10px] tracking-widest text-film-100 border border-film-400 px-4 py-2 hover:border-film-100 transition-colors"
-              >
-                ← BACK
-              </button>
-            )}
-            {step === 'info' ? (
-              <button
-                onClick={() => { if (title && startDate && endDate) setStep('template'); }}
-                disabled={!title || !startDate || !endDate}
-                className="font-elite text-[10px] tracking-widest font-bold bg-gold text-film-900 px-5 py-2 hover:bg-gold-light transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                NEXT →
-              </button>
-            ) : (
-              <button
-                onClick={handleCreate}
-                className="font-elite text-[10px] tracking-widest font-bold bg-gold text-film-900 px-5 py-2 hover:bg-gold-light transition-colors"
-              >
-                CREATE
-              </button>
-            )}
+          <div className="absolute bottom-2 left-3 flex items-center gap-1.5 text-[rgba(255,255,255,0.62)] text-[10px]">
+            <BookOpen size={11} />
           </div>
+        </div>
+        <div className="px-3.5 py-3">
+          <h3 className="text-[14px] font-semibold text-[#3D2B1F] leading-snug mb-1 truncate" style={{ fontFamily: "'Playfair Display', serif" }}>
+            {album.title}
+          </h3>
+          {(album.startDate || album.endDate) && (
+            <div className="flex items-center gap-1.5 text-[11px] text-[#7A7065] tracking-wide mb-3">
+              <Calendar size={11} />
+              <span>{fmt(album.startDate)}{album.startDate && album.endDate ? ' — ' : ''}{fmt(album.endDate)}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            {album.destination && (
+              <span className="text-[9px] tracking-[.1em] text-[#B5651D] border border-[rgba(181,101,29,0.26)] px-2 py-[2px] rounded-sm uppercase">
+                {album.destination}
+              </span>
+            )}
+            <div className="flex gap-1.5 ml-auto">
+              <button onClick={e => { e.stopPropagation(); onEdit(); }} className="w-7 h-7 bg-[#EDE8E0] rounded flex items-center justify-center text-[#7A7065] hover:bg-[#D4B896] hover:text-[#3D2B1F] transition-all">
+                <Edit2 size={13} />
+              </button>
+              <button onClick={e => { e.stopPropagation(); setCtx({ x: e.clientX, y: e.clientY }); }} className="w-7 h-7 bg-[#EDE8E0] rounded flex items-center justify-center text-[#7A7065] hover:bg-[#D4B896] hover:text-[#3D2B1F] transition-all">
+                <MoreHorizontal size={13} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ContextMenu open={!!ctx} x={ctx?.x ?? 0} y={ctx?.y ?? 0} items={menuItems} onClose={() => setCtx(null)} />
+    </>
+  );
+}
+
+// ─── Template Card ─────────────────────────────────────────────────────────
+function TemplateCard({ template, onEdit, onDelete, onRename }: {
+  template: MyTemplate;
+  onEdit: () => void; onDelete: () => void; onRename: (name: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(template.name);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const confirm = () => {
+    setEditing(false);
+    if (name.trim()) onRename(name.trim());
+    else setName(template.name);
+  };
+
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+
+  return (
+    <div className="bg-[#FFFEFB] border border-[#EDE8E0] rounded overflow-hidden cursor-pointer transition-all hover:-translate-y-1 hover:shadow-card-h hover:border-[#D4B896]">
+      <div className="h-[148px] bg-[#EDE8E0] flex items-center justify-center overflow-hidden">
+        <div className="flex items-center justify-center w-full h-full text-[#A89E94]">
+          <Film size={28} className="opacity-40" />
+        </div>
+      </div>
+      <div className="px-3.5 pb-3 pt-3">
+        <div className="flex items-center gap-2 mb-1">
+          <span className="flex-shrink-0 text-[9px] bg-[rgba(181,101,29,0.15)] text-[#B5651D] border border-[rgba(181,101,29,0.25)] px-2 py-[1px] rounded-sm tracking-wider">MY</span>
+          {editing
+            ? <input ref={inputRef} className="flex-1 px-1.5 py-0.5 border border-[#B5651D] rounded text-[13px] text-[#3D2B1F] outline-none bg-white" style={{ fontFamily: "'Noto Serif JP', serif" }} value={name} onChange={e => setName(e.target.value)} onBlur={confirm} onKeyDown={e => { if (e.key === 'Enter') confirm(); }} />
+            : <span className="text-[13px] text-[#3D2B1F] font-medium truncate" style={{ fontFamily: "'Noto Serif JP', serif" }}>{template.name}</span>
+          }
+        </div>
+        {template.memo && <p className="text-[10px] text-[#A89E94] mb-2 truncate">{template.memo}</p>}
+        <div className="flex items-center gap-1.5 mt-2">
+          <button onClick={onEdit} className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 bg-[#EDE8E0] rounded text-[11px] text-[#7A7065] hover:bg-[#D4B896] hover:text-[#3D2B1F] transition-all">
+            <Edit2 size={11} />編集
+          </button>
+          <button onClick={() => setEditing(true)} className="w-7 h-7 bg-[#EDE8E0] rounded flex items-center justify-center text-[#7A7065] hover:bg-[#D4B896] hover:text-[#3D2B1F] transition-all">
+            <Pencil size={11} />
+          </button>
+          <button onClick={onDelete} className="w-7 h-7 bg-[#EDE8E0] rounded flex items-center justify-center text-[#7A7065] hover:bg-red-100 hover:text-red-600 transition-all">
+            <Trash2 size={11} />
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-// ── Home Page ──────────────────────────────────────────────────────────────
-
+// ─── Home Page ─────────────────────────────────────────────────────────────
 export default function HomePage() {
-  const [albums, setAlbums] = useState<Album[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
   const navigate = useNavigate();
+  const { showToast } = useToast();
+  const [tab, setTab] = useState<'albums' | 'templates'>('albums');
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [templates, setTemplates] = useState<MyTemplate[]>([]);
+  const [listView, setListView] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'album' | 'template'; id: string; name: string } | null>(null);
 
-  const load = async () => {
-    const data = await getAllAlbums();
-    setAlbums(data);
+  const loadAlbums = useCallback(async () => setAlbums(await getAllAlbums()), []);
+  const loadTemplates = useCallback(async () => setTemplates(await getAllTemplates()), []);
+
+  useEffect(() => { loadAlbums(); loadTemplates(); }, [loadAlbums, loadTemplates]);
+
+  const handleCreated = (album: Album) => {
+    showToast(`「${album.title}」を作成しました`);
+    navigate(`/album/${album.id}/edit`);
   };
 
-  useEffect(() => { load(); }, []);
+  const handleDuplicate = async (album: Album) => {
+    const copy = await duplicateAlbum(album.id);
+    if (copy) { await loadAlbums(); showToast(`「${copy.title}」を複製しました`); }
+  };
 
-  const handleDelete = async (album: Album) => {
-    if (!confirm(`「${album.title}」を削除しますか？`)) return;
-    await deleteAlbum(album.id);
-    load();
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.type === 'album') {
+      await deleteAlbum(deleteTarget.id);
+      await loadAlbums();
+    } else {
+      await deleteTemplate(deleteTarget.id);
+      await loadTemplates();
+    }
+    showToast(`「${deleteTarget.name}」を削除しました`);
+    setDeleteTarget(null);
+  };
+
+  const handleRenameTemplate = async (t: MyTemplate, name: string) => {
+    await saveTemplate({ ...t, name, updatedAt: Date.now() });
+    await loadTemplates();
+    showToast('テンプレート名を変更しました');
   };
 
   return (
-    <div className="min-h-screen bg-film-800">
-
-      {/* ── Header ── */}
-      <header className="sticky top-0 z-20">
-        <SprocketStrip />
-        <div className="bg-film-900 px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="text-gold opacity-90">
-              <FilmIcon />
-            </div>
-            <div>
-              <div className="font-elite text-gold text-[9px] tracking-[0.42em] opacity-80">
-                TRAVEL
-              </div>
-              <h1 className="font-serif text-paper-100 text-[1.6rem] leading-none tracking-wide">
-                Film Diary
-              </h1>
-            </div>
+    <div className="min-h-screen bg-[#FAF7F2]">
+      {/* Header */}
+      <header className="bg-[#3D2B1F] px-11 h-16 flex items-center justify-between border-b border-[rgba(200,169,126,0.14)]">
+        <div className="flex items-center gap-3">
+          <div className="w-[34px] h-[34px] rounded bg-gradient-to-br from-[#B5651D] to-[#8B4513] flex items-center justify-center">
+            <Film size={16} className="text-white" />
           </div>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="font-elite text-[10px] tracking-[0.22em] font-bold bg-gold hover:bg-gold-light text-film-900 px-5 py-2.5 transition-colors flex items-center gap-2 shadow-lg"
-          >
-            <span className="text-base leading-none font-sans">+</span>
-            NEW ALBUM
-          </button>
+          <div>
+            <div className="text-[18px] font-semibold text-[#F5EFE6] tracking-[.02em]" style={{ fontFamily: "'Playfair Display', serif" }}>旅行アルバム</div>
+            <div className="text-[10px] tracking-[.13em] text-[rgba(212,184,150,0.55)] uppercase">Travel Album</div>
+          </div>
         </div>
-        <SprocketStrip />
+        {tab === 'albums' ? (
+          <button onClick={() => setCreateOpen(true)} className="inline-flex items-center gap-2 px-4 py-2 bg-[#B5651D] rounded text-[12px] font-bold text-white tracking-wider hover:bg-[#C97A2F] hover:-translate-y-px hover:shadow-[0_4px_16px_rgba(181,101,29,0.35)] transition-all" style={{ fontFamily: "'Lato', sans-serif" }}>
+            <Plus size={13} />新しいアルバム
+          </button>
+        ) : (
+          <button onClick={() => navigate('/editor/template/new')} className="inline-flex items-center gap-2 px-3.5 py-1.5 border border-[rgba(200,169,126,0.28)] rounded text-[12px] text-[#D4B896] hover:border-[#C8A97E] transition-all" style={{ fontFamily: "'Lato', sans-serif" }}>
+            <Plus size={13} />新しいテンプレート
+          </button>
+        )}
       </header>
 
-      {/* ── Main ── */}
-      <main className="max-w-7xl mx-auto px-6 py-12">
+      {/* Tabs */}
+      <div className="flex gap-0 px-11 border-b border-[#EDE8E0] bg-[#FAF7F2]">
+        {(['albums', 'templates'] as const).map(t => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{
+              fontFamily: "'Lato', sans-serif", background: 'none', border: 'none',
+              borderBottom: tab === t ? '2px solid #B5651D' : '2px solid transparent',
+              cursor: 'pointer', position: 'relative', top: 1,
+            }}
+            className={`inline-flex items-center gap-2 h-[46px] px-4 text-[12px] tracking-[.06em] transition-all ${tab === t ? 'text-[#B5651D]' : 'text-[#7A7065] hover:text-[#3D2B1F]'}`}
+          >
+            {t === 'albums'
+              ? <><BookOpen size={14} />アルバム<Badge count={albums.length} active={tab === t} /></>
+              : <><Film size={14} />マイテンプレート<Badge count={templates.length} active={tab === t} /></>
+            }
+          </button>
+        ))}
+      </div>
 
-        {albums.length === 0 ? (
-
-          /* ── Empty state ── */
-          <div className="flex flex-col items-center justify-center py-32 select-none">
-            {/* Film roll illustration */}
-            <div className="text-film-400 mb-8 opacity-60">
-              <svg width="88" height="88" viewBox="0 0 88 88" fill="none">
-                <circle cx="44" cy="44" r="40" stroke="currentColor" strokeWidth="1.8" />
-                <circle cx="44" cy="44" r="16" stroke="currentColor" strokeWidth="1.8" />
-                <circle cx="44" cy="44" r="5"  fill="currentColor" />
-                {[0, 51.4, 102.9, 154.3, 205.7, 257.1, 308.6].map(deg => {
-                  const r = (deg * Math.PI) / 180;
-                  return (
-                    <line
-                      key={deg}
-                      x1={44 + 20 * Math.cos(r)} y1={44 + 20 * Math.sin(r)}
-                      x2={44 + 34 * Math.cos(r)} y2={44 + 34 * Math.sin(r)}
-                      stroke="currentColor" strokeWidth="2"
-                    />
-                  );
-                })}
-                {[0, 45, 90, 135, 180, 225, 270, 315].map(deg => {
-                  const r = (deg * Math.PI) / 180;
-                  return (
-                    <circle
-                      key={deg}
-                      cx={44 + 36 * Math.cos(r)} cy={44 + 36 * Math.sin(r)}
-                      r="3" fill="#1a1714" stroke="currentColor" strokeWidth="1"
-                    />
-                  );
-                })}
-              </svg>
-            </div>
-            <h2 className="font-serif text-paper-200 text-3xl mb-2 tracking-wide">
-              No frames yet
+      {/* Albums tab */}
+      {tab === 'albums' && (
+        <>
+          <div className="px-11 py-4 flex items-center justify-between border-b border-[#EDE8E0]">
+            <h2 className="text-[23px] text-[#3D2B1F]" style={{ fontFamily: "'Playfair Display', serif", fontWeight: 400 }}>
+              My <em className="italic text-[#B5651D]">Albums</em>
             </h2>
-            <p className="font-elite text-film-300 text-[10px] tracking-[0.32em] mb-10">
-              LOAD FILM TO BEGIN YOUR STORY
-            </p>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="font-elite text-[10px] tracking-[0.28em] font-bold bg-gold hover:bg-gold-light text-film-900 px-8 py-3.5 transition-colors shadow-lg"
-            >
-              CREATE FIRST ALBUM
-            </button>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setListView(false)} className={`w-8 h-8 border rounded flex items-center justify-center transition-all ${!listView ? 'bg-[#EDE8E0] border-[#D4B896] text-[#3D2B1F]' : 'bg-white border-[#EDE8E0] text-[#7A7065] hover:border-[#C8A97E]'}`}><Grid size={14} /></button>
+              <button onClick={() => setListView(true)} className={`w-8 h-8 border rounded flex items-center justify-center transition-all ${listView ? 'bg-[#EDE8E0] border-[#D4B896] text-[#3D2B1F]' : 'bg-white border-[#EDE8E0] text-[#7A7065] hover:border-[#C8A97E]'}`}><List size={14} /></button>
+            </div>
           </div>
-
-        ) : (
-
-          /* ── Album grid ── */
-          <>
-            <div className="flex items-end justify-between mb-12">
-              <div>
-                <div className="font-elite text-gold text-[9px] tracking-[0.38em] mb-1 opacity-80">
-                  YOUR COLLECTION
+          <div className="px-11 pb-16">
+            {albums.length === 0
+              ? (
+                <div className="flex flex-col items-center gap-3.5 py-20 text-[#7A7065]">
+                  <div className="w-16 h-16 rounded-full bg-[#EDE8E0] flex items-center justify-center text-[#C8A97E] mb-1"><BookOpen size={28} /></div>
+                  <h3 className="text-[18px] text-[#3D2B1F]" style={{ fontFamily: "'Playfair Display', serif" }}>まだアルバムがありません</h3>
+                  <p className="text-[13px] text-center leading-relaxed">「新しいアルバム」ボタンから<br />旅の思い出を記録しましょう</p>
+                  <button onClick={() => setCreateOpen(true)} className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 bg-[#B5651D] rounded text-[12px] font-bold text-white hover:bg-[#C97A2F] transition-all" style={{ fontFamily: "'Lato', sans-serif" }}>
+                    <Plus size={13} />最初のアルバムを作成
+                  </button>
                 </div>
-                <h2 className="font-serif text-paper-100 text-2xl tracking-wide">
-                  {albums.length}&ensp;{albums.length === 1 ? 'Album' : 'Albums'}
-                </h2>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-10">
-              {albums.map((album, idx) => (
-                <AlbumCard
-                  key={album.id}
-                  album={album}
-                  index={idx}
-                  onClick={() => navigate(`/album/${album.id}`)}
-                  onDelete={() => handleDelete(album)}
-                />
-              ))}
-            </div>
-          </>
-
-        )}
-      </main>
-
-      {showCreate && (
-        <CreateAlbumModal onClose={() => setShowCreate(false)} onCreated={load} />
+              )
+              : (
+                <div className={`grid gap-6 pt-6 ${listView ? 'grid-cols-1' : 'grid-cols-4'}`}>
+                  {albums.map((album, i) => (
+                    <AlbumCard
+                      key={album.id} album={album} index={i}
+                      onEdit={() => navigate(`/album/${album.id}/edit`)}
+                      onDuplicate={() => handleDuplicate(album)}
+                      onDelete={() => setDeleteTarget({ type: 'album', id: album.id, name: album.title })}
+                    />
+                  ))}
+                </div>
+              )
+            }
+          </div>
+        </>
       )}
+
+      {/* Templates tab */}
+      {tab === 'templates' && (
+        <div className="px-11 pb-16">
+          {templates.length === 0
+            ? (
+              <div className="flex flex-col items-center gap-3.5 py-20 text-[#7A7065]">
+                <div className="w-16 h-16 rounded-full bg-[#EDE8E0] flex items-center justify-center text-[#C8A97E] mb-1"><Film size={28} /></div>
+                <h3 className="text-[18px] text-[#3D2B1F]" style={{ fontFamily: "'Playfair Display', serif" }}>テンプレートがありません</h3>
+                <p className="text-[13px] text-center leading-relaxed">よく使うレイアウトをテンプレートとして保存できます</p>
+                <button onClick={() => navigate('/editor/template/new')} className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 border border-[rgba(200,169,126,0.28)] rounded text-[12px] text-[#D4B896] hover:border-[#C8A97E] transition-all" style={{ fontFamily: "'Lato', sans-serif" }}>
+                  <Plus size={13} />テンプレートを作成
+                </button>
+              </div>
+            )
+            : (
+              <div className="grid grid-cols-4 gap-6 pt-6">
+                {templates.map((t) => (
+                  <TemplateCard
+                    key={t.id} template={t}
+                    onEdit={() => navigate(`/editor/template/${t.id}`)}
+                    onDelete={() => setDeleteTarget({ type: 'template', id: t.id, name: t.name })}
+                    onRename={name => handleRenameTemplate(t, name)}
+                  />
+                ))}
+                <button onClick={() => navigate('/editor/template/new')} className="border-[1.5px] border-dashed border-[#D4B896] rounded flex flex-col items-center justify-center gap-2.5 text-[#A89E94] min-h-[240px] hover:border-[#B5651D] hover:text-[#B5651D] transition-all mt-6">
+                  <div className="w-12 h-12 rounded-full bg-[#EDE8E0] flex items-center justify-center"><Plus size={20} /></div>
+                  <span className="text-[12px] tracking-wider text-center leading-snug" style={{ fontFamily: "'Lato', sans-serif" }}>新しいテンプレートを作成</span>
+                </button>
+              </div>
+            )
+          }
+        </div>
+      )}
+
+      <CreateAlbumModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
+
+      <DeleteConfirmModal
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title={`${deleteTarget?.type === 'album' ? 'アルバム' : 'テンプレート'}を削除`}
+        description={`「${deleteTarget?.name}」を削除しますか？この操作は取り消せません。`}
+      />
     </div>
+  );
+}
+
+function Badge({ count, active }: { count: number; active: boolean }) {
+  return (
+    <span className={`text-[10px] px-1.5 py-[1px] rounded-full border ml-1 ${active ? 'bg-[rgba(181,101,29,0.15)] text-[#B5651D] border-[rgba(181,101,29,0.25)]' : 'bg-[#EDE8E0] text-[#7A7065] border-[#D4B896]'}`}>
+      {count}
+    </span>
   );
 }

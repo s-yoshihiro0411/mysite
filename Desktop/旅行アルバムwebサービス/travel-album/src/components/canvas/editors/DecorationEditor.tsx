@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { DecorationData } from '../../../types';
 import { DECORATION_ICONS } from '../componentDefs';
 

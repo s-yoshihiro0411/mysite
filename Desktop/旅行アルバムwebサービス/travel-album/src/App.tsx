@@ -1,16 +1,23 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { ToastProvider } from './components/ui/Toast';
 import HomePage from './pages/HomePage';
-import AlbumViewPage from './pages/AlbumViewPage';
 import PageEditPage from './pages/PageEditPage';
+import TemplateSelectPage from './pages/TemplateSelectPage';
+import ViewModePage from './pages/ViewModePage';
 
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/album/:albumId" element={<AlbumViewPage />} />
-        <Route path="/album/:albumId/page/:pageId/edit" element={<PageEditPage />} />
-      </Routes>
+      <ToastProvider>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/album/:albumId/edit" element={<PageEditPage />} />
+          <Route path="/album/:albumId/template" element={<TemplateSelectPage />} />
+          <Route path="/album/:albumId/view" element={<ViewModePage />} />
+          {/* Legacy routes */}
+          <Route path="/album/:albumId" element={<PageEditPage />} />
+        </Routes>
+      </ToastProvider>
     </BrowserRouter>
   );
 }

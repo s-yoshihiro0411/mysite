@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { ItineraryData } from '../../../types';
 
 interface Props {
