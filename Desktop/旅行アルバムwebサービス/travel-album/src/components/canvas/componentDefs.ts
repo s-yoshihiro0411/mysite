@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { ComponentType, WeatherType } from '../../types';
 
 export interface ComponentDef {

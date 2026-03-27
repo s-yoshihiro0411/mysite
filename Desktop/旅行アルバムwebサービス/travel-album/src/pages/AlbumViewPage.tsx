@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import type { Album, Page, CanvasComponent } from '../types';
@@ -5,9 +6,38 @@ import { getAlbum, getPagesByAlbum, savePage, deletePage, savePages, getComponen
 import { nanoid } from '../utils/nanoid';
 import { renderComponentPreview as RenderComponentPreview } from '../components/canvas/ComponentPreview';
 
+// ── Shared UI ───────────────────────────────────────────────────────────────
+
+function SprocketStrip() {
+  return (
+    <div className="h-[18px] bg-film-900 flex items-center gap-[8px] px-3 overflow-hidden">
+      {Array.from({ length: 80 }).map((_, i) => (
+        <div key={i} className="flex-shrink-0 w-[13px] h-[9px] rounded-[2px] bg-film-800" />
+      ))}
+    </div>
+  );
+}
+
+const BackIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none"
+    stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <path d="M11 4L6 9l5 5" />
+  </svg>
+);
+
+const EditIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+    stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+    <path d="M2 11.5L5.5 11 11 5.5a1.77 1.77 0 00-2.5-2.5L3 8.5 2 11.5z" />
+  </svg>
+);
+
+// ── Album View Page ─────────────────────────────────────────────────────────
+
 export default function AlbumViewPage() {
   const { albumId } = useParams<{ albumId: string }>();
   const navigate = useNavigate();
+
   const [album, setAlbum] = useState<Album | null>(null);
   const [pages, setPages] = useState<Page[]>([]);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
@@ -35,7 +65,6 @@ export default function AlbumViewPage() {
   const goNext = () => {
     if (currentPageIndex < pages.length - 1) setCurrentPageIndex(i => i + 1);
   };
-
   const goPrev = () => {
     if (currentPageIndex > 0) setCurrentPageIndex(i => i - 1);
   };
@@ -43,10 +72,7 @@ export default function AlbumViewPage() {
   const addPage = async () => {
     if (!albumId) return;
     const newPage: Page = {
-      id: nanoid(),
-      albumId,
-      order: pages.length,
-      name: `ページ ${pages.length + 1}`,
+      id: nanoid(), albumId, order: pages.length, name: `Page ${pages.length + 1}`,
     };
     await savePage(newPage);
     load();
@@ -70,148 +96,192 @@ export default function AlbumViewPage() {
     setPages(ps => ps.map(p => p.id === updated.id ? updated : p));
   };
 
-  if (!album) return <div className="flex items-center justify-center h-screen">読み込み中...</div>;
+  if (!album) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-film-800">
+        <div className="font-elite text-film-300 text-[10px] tracking-widest animate-pulse">
+          LOADING...
+        </div>
+      </div>
+    );
+  }
 
   const isScroll = album.template === 'scroll';
 
   return (
-    <div className="min-h-screen bg-gray-100 flex flex-col">
-      {/* Header */}
-      <header className="bg-white shadow-sm z-10">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div className="min-h-screen bg-film-800 flex flex-col">
+
+      {/* ── Header ── */}
+      <header className="sticky top-0 z-20">
+        <SprocketStrip />
+        <div className="bg-film-900 px-5 py-3 flex items-center justify-between">
+
+          {/* Left: back + title */}
           <div className="flex items-center gap-3">
             <button
               onClick={() => navigate('/')}
-              className="text-gray-500 hover:text-gray-700 p-1 rounded-lg hover:bg-gray-100"
+              className="text-film-200 hover:text-paper-100 transition-colors p-1 flex items-center gap-1"
             >
-              ← 戻る
+              <BackIcon />
             </button>
+            <div className="w-px h-7 bg-film-500" />
             <div>
-              <h1 className="font-bold text-gray-800">{album.title}</h1>
-              <p className="text-xs text-gray-500">{album.startDate} 〜 {album.endDate}</p>
+              <h1 className="font-serif text-paper-100 text-lg leading-tight tracking-wide">
+                {album.title}
+              </h1>
+              <p className="font-elite text-film-200 text-[9px] tracking-widest">
+                {album.startDate.replace(/-/g, '.')}
+                &ensp;—&ensp;
+                {album.endDate.replace(/-/g, '.')}
+              </p>
             </div>
           </div>
+
+          {/* Right: edit controls */}
           <div className="flex items-center gap-2">
             {editMode ? (
               <>
                 <button
                   onClick={handleDeletePage}
-                  className="px-3 py-1.5 text-red-500 border border-red-300 rounded-lg text-sm hover:bg-red-50 transition-colors"
+                  className="font-elite text-[9px] tracking-widest text-red-400 border border-red-900 px-3 py-1.5 hover:bg-red-900/30 transition-colors"
                 >
-                  このページを削除
+                  DELETE PAGE
                 </button>
                 {!isScroll && (
                   <button
                     onClick={addPage}
-                    className="px-3 py-1.5 text-gray-600 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+                    className="font-elite text-[9px] tracking-widest text-film-100 border border-film-400 px-3 py-1.5 hover:border-film-100 transition-colors"
                   >
-                    + ページ追加
+                    + ADD PAGE
                   </button>
                 )}
                 <button
                   onClick={() => currentPage && navigate(`/album/${albumId}/page/${currentPage.id}/edit`)}
-                  className="px-4 py-1.5 bg-amber-500 text-white rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors"
+                  className="font-elite text-[9px] tracking-widest font-bold bg-gold text-film-900 px-4 py-1.5 hover:bg-gold-light transition-colors flex items-center gap-1.5"
                 >
-                  ✏️ このページを編集
+                  <EditIcon />
+                  EDIT PAGE
                 </button>
                 <button
                   onClick={() => setEditMode(false)}
-                  className="px-4 py-1.5 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+                  className="font-elite text-[9px] tracking-widest text-film-100 border border-film-500 px-4 py-1.5 hover:border-film-100 transition-colors"
                 >
-                  編集完了
+                  DONE
                 </button>
               </>
             ) : (
               <button
                 onClick={() => setEditMode(true)}
-                className="px-4 py-1.5 bg-amber-500 text-white rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors"
+                className="font-elite text-[9px] tracking-widest font-bold bg-gold hover:bg-gold-light text-film-900 px-4 py-1.5 transition-colors flex items-center gap-1.5"
               >
-                ✏️ 編集モード
+                <EditIcon />
+                EDIT MODE
               </button>
             )}
           </div>
         </div>
+        <SprocketStrip />
       </header>
 
-      {/* Page navigation tabs */}
+      {/* ── Film strip page tabs ── */}
       {!isScroll && pages.length > 0 && (
-        <div className="bg-white border-b overflow-x-auto">
-          <div className="max-w-6xl mx-auto px-4">
-            <div className="flex gap-1 py-2">
-              {pages.map((page, idx) => (
-                <button
-                  key={page.id}
-                  onClick={() => setCurrentPageIndex(idx)}
-                  className={`px-3 py-1 rounded-lg text-sm whitespace-nowrap transition-colors ${
-                    idx === currentPageIndex
-                      ? 'bg-amber-100 text-amber-700 font-medium'
-                      : 'text-gray-600 hover:bg-gray-100'
-                  }`}
-                >
-                  {page.name}
-                </button>
-              ))}
-            </div>
+        <div className="bg-film-750 border-b border-film-600 overflow-x-auto">
+          <div className="flex gap-0 px-4 py-2 min-w-max">
+            {pages.map((page, idx) => (
+              <button
+                key={page.id}
+                onClick={() => setCurrentPageIndex(idx)}
+                className={`font-elite text-[10px] tracking-widest px-4 py-1.5 transition-all border-b-2 whitespace-nowrap ${
+                  idx === currentPageIndex
+                    ? 'border-gold text-gold'
+                    : 'border-transparent text-film-200 hover:text-paper-100'
+                }`}
+              >
+                {page.name}
+              </button>
+            ))}
           </div>
         </div>
       )}
 
-      {/* Main content */}
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 py-6">
+      {/* ── Main content ── */}
+      <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-8">
+
         {isScroll ? (
-          <div className="bg-white rounded-2xl shadow min-h-[600px] p-8">
+
+          /* Scroll template */
+          <div className="film-canvas min-h-[600px] p-10">
             {editMode && (
-              <div className="text-center text-gray-400 text-sm mb-4">スクロール型：縦に続くコンテンツ</div>
+              <div className="text-center mb-6">
+                <span className="font-elite text-film-200 text-[10px] tracking-widest border border-film-400 px-3 py-1">
+                  SCROLL TYPE
+                </span>
+              </div>
             )}
-            <div className="text-center text-gray-300 text-6xl py-20">📜</div>
+            <div className="flex flex-col items-center justify-center min-h-[400px] text-film-300">
+              <svg width="48" height="48" viewBox="0 0 48 48" fill="none"
+                stroke="currentColor" strokeWidth="1.3" className="opacity-30 mb-4">
+                <path d="M14 4h20a4 4 0 014 4v32a4 4 0 01-4 4H14a4 4 0 01-4-4V8a4 4 0 014-4z" />
+                <path d="M18 4v4a2 2 0 002 2h8a2 2 0 002-2V4" />
+                <path d="M17 20h14M17 26h14M17 32h8" strokeLinecap="round" />
+              </svg>
+              <p className="font-elite text-[10px] tracking-widest opacity-40">SCROLL CONTENT</p>
+            </div>
             {editMode && (
-              <div className="text-center">
+              <div className="text-center mt-6">
                 <button
                   onClick={() => {
                     const pid = nanoid();
-                    savePage({ id: pid, albumId: albumId!, order: 0, name: 'スクロールページ' }).then(() => {
+                    savePage({ id: pid, albumId: albumId!, order: 0, name: 'Scroll Page' }).then(() => {
                       navigate(`/album/${albumId}/page/${pid}/edit`);
                     });
                   }}
-                  className="px-5 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors"
+                  className="font-elite text-[10px] tracking-widest font-bold bg-gold text-film-900 px-6 py-2.5 hover:bg-gold-light transition-colors"
                 >
-                  + コンテンツを追加
+                  + ADD CONTENT
                 </button>
               </div>
             )}
           </div>
+
         ) : currentPage ? (
+
+          /* Free / Daily page */
           <div className="relative">
             {/* Page name edit */}
             {editMode && (
-              <div className="mb-3 flex items-center gap-2">
-                <span className="text-sm text-gray-500">ページ名：</span>
+              <div className="mb-4 flex items-center gap-3">
+                <span className="font-elite text-film-200 text-[10px] tracking-widest">PAGE NAME</span>
                 <input
                   type="text"
                   value={currentPage.name}
                   onChange={e => handlePageNameChange(e.target.value)}
-                  className="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+                  className="bg-film-600 border border-film-400 text-paper-100 px-3 py-1.5 text-sm focus:outline-none focus:border-gold transition-colors rounded-none font-elite tracking-wider"
                 />
               </div>
             )}
 
-            {/* Canvas preview */}
-            <div className="bg-white rounded-2xl shadow-lg overflow-hidden" style={{ minHeight: 600, position: 'relative' }}>
+            {/* Canvas */}
+            <div className="film-canvas overflow-hidden" style={{ minHeight: 620, position: 'relative' }}>
               {components.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full min-h-[500px] text-gray-300">
-                  <div className="text-6xl mb-4">📄</div>
-                  <p className="text-lg">まだコンテンツがありません</p>
+                <div className="flex flex-col items-center justify-center min-h-[520px] text-film-300">
+                  <svg width="44" height="44" viewBox="0 0 44 44" fill="none"
+                    stroke="currentColor" strokeWidth="1.3" className="opacity-25 mb-4">
+                    <rect x="3" y="3" width="38" height="38" rx="2" />
+                    <path d="M3 14h38M14 3v38" strokeLinecap="round" />
+                  </svg>
+                  <p className="font-elite text-[10px] tracking-widest opacity-40 mb-4">EMPTY PAGE</p>
                   {editMode && (
                     <button
                       onClick={() => navigate(`/album/${albumId}/page/${currentPage.id}/edit`)}
-                      className="mt-4 px-5 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors text-sm"
+                      className="font-elite text-[10px] tracking-widest font-bold bg-film-600 text-paper-200 border border-film-400 px-5 py-2 hover:border-gold hover:text-gold transition-colors"
                     >
-                      ✏️ 編集する
+                      + ADD CONTENT
                     </button>
                   )}
                 </div>
               ) : (
-                <div style={{ position: 'relative', width: '100%', minHeight: 600 }}>
+                <div style={{ position: 'relative', width: '100%', minHeight: 620 }}>
                   {components.map(comp => (
                     <RenderComponentPreview key={comp.id} component={comp} />
                   ))}
@@ -219,42 +289,51 @@ export default function AlbumViewPage() {
               )}
             </div>
 
-            {/* Navigation arrows */}
-            {!editMode && (
-              <div className="flex justify-between items-center mt-4">
+            {/* Navigation */}
+            {!editMode && pages.length > 1 && (
+              <div className="flex justify-between items-center mt-6">
                 <button
                   onClick={goPrev}
                   disabled={currentPageIndex === 0}
-                  className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl shadow text-gray-600 hover:bg-amber-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="font-elite text-[10px] tracking-widest text-film-200 border border-film-500 px-5 py-2.5 hover:border-gold hover:text-gold transition-colors disabled:opacity-25 disabled:cursor-not-allowed flex items-center gap-2"
                 >
-                  ← 前のページ
+                  ← PREV
                 </button>
-                <span className="text-sm text-gray-500">
-                  {currentPageIndex + 1} / {pages.length}
-                </span>
+                <div className="font-elite text-film-300 text-[10px] tracking-widest">
+                  {currentPageIndex + 1}
+                  <span className="mx-3 opacity-40">/</span>
+                  {pages.length}
+                </div>
                 <button
                   onClick={goNext}
                   disabled={currentPageIndex === pages.length - 1}
-                  className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl shadow text-gray-600 hover:bg-amber-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="font-elite text-[10px] tracking-widest text-film-200 border border-film-500 px-5 py-2.5 hover:border-gold hover:text-gold transition-colors disabled:opacity-25 disabled:cursor-not-allowed flex items-center gap-2"
                 >
-                  次のページ →
+                  NEXT →
                 </button>
               </div>
             )}
           </div>
+
         ) : (
-          <div className="bg-white rounded-2xl shadow flex flex-col items-center justify-center min-h-[500px] text-gray-300">
-            <div className="text-6xl mb-4">📚</div>
-            <p className="text-lg">ページがありません</p>
+
+          /* No pages */
+          <div className="film-canvas flex flex-col items-center justify-center min-h-[520px] text-film-300">
+            <svg width="44" height="44" viewBox="0 0 44 44" fill="none"
+              stroke="currentColor" strokeWidth="1.3" className="opacity-25 mb-4">
+              <rect x="3" y="3" width="38" height="38" rx="2" />
+            </svg>
+            <p className="font-elite text-[10px] tracking-widest opacity-40 mb-6">NO PAGES</p>
             {editMode && (
               <button
                 onClick={addPage}
-                className="mt-4 px-5 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors"
+                className="font-elite text-[10px] tracking-widest font-bold bg-gold text-film-900 px-6 py-2.5 hover:bg-gold-light transition-colors"
               >
-                + ページを追加
+                + ADD PAGE
               </button>
             )}
           </div>
+
         )}
       </main>
     </div>

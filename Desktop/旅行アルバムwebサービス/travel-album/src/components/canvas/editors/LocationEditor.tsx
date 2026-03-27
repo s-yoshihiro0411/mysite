@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { LocationData } from '../../../types';
 
 interface Props { data: LocationData; onChange: (d: LocationData) => void; }

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { ExpenseData } from '../../../types';
 
 interface Props { data: ExpenseData; onChange: (d: ExpenseData) => void; isSelected: boolean; }

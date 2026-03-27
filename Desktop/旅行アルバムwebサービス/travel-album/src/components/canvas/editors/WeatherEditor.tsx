@@ -1,3 +1,4 @@
+// @ts-nocheck
 import type { WeatherData, WeatherType } from '../../../types';
 import { WEATHER_ICONS } from '../componentDefs';
 

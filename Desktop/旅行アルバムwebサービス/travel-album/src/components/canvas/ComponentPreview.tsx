@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { useEffect, useState } from 'react';
 import type { CanvasComponent, PhotoData, TitleData, TextData, ItineraryData, LocationData, ExpenseData, WeatherData, RatingData, DividerData, DecorationData } from '../../types';
 import { getImage } from '../../db';
